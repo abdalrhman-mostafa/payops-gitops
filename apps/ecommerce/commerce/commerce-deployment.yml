@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: commerce
+  namespace: ecommerce
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: commerce
+  template:
+    metadata:
+      labels:
+        app: commerce
+    spec:
+      containers:
+        - name: commerce
+          image: abdalrhman1/ecommerce-commerce:13
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3000
+          envFrom:
+            - configMapRef:
+                name: payops-config
+            - secretRef:
+                name: payops-secrets
+          env:
+            - name: COMMERCE_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: payops-secrets
+                  key: COMMERCE_DB_PASSWORD
+            - name: DATABASE_URL
+              value: postgresql://commerce:$(COMMERCE_DB_PASSWORD)@commerce-db:5432/commerce
+            - name: IDENTITY_URL
+              value: http://identity:3200
+            - name: STRIPE_SECRET_KEY
+              value: sk_test_REPLACE_ME
+            - name: STRIPE_WEBHOOK_SECRET
+              value: whsec_REPLACE_ME
+            - name: OTEL_SERVICE_NAME
+              value: payops-commerce
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 30
+            periodSeconds: 10

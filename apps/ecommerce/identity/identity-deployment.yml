@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: identity
+  namespace: ecommerce
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: identity
+  template:
+    metadata:
+      labels:
+        app: identity
+    spec:
+      containers:
+        - name: identity
+          image: abdalrhman1/ecommerce-identity:13
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3200
+          env:
+            - name: IDENTITY_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: payops-secrets
+                  key: IDENTITY_DB_PASSWORD
+            - name: DATABASE_URL
+              value: postgresql://identity:$(IDENTITY_DB_PASSWORD)@identity-db:5432/identity
+            - name: IDENTITY_SERVICE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: payops-secrets
+                  key: IDENTITY_SERVICE_TOKEN
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3200
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3200
+            initialDelaySeconds: 20
+            periodSeconds: 10

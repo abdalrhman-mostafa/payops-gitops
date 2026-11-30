@@ -1,0 +1,4 @@
+
+# Kubernetes secrets - never commit
+apps/ecommerce/secrets/*.yml
+apps/payops/secrets/*.yml
