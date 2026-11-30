@@ -17,6 +17,7 @@ spec:
                 name: commerce
                 port:
                   number: 3000
+
           - path: /api/identity(/|$)(.*)
             pathType: ImplementationSpecific
             backend:
@@ -24,7 +25,24 @@ spec:
                 name: identity
                 port:
                   number: 3200
-          - path: /(.*)
+
+          - path: /()(api/(?:customer|invoice|checkout|marketplace|refunds|webhooks|admin)(?:/|$).*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: web
+                port:
+                  number: 3000
+
+          - path: /(?!api(?:/|$)|checkout(?:/|$)|api-docs(?:/|$)|payops(?:/|$)|health(?:/|$)|status(?:/|$)|metrics(?:/|$))()(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: web
+                port:
+                  number: 3000
+
+          - path: /()(checkout/(?:success|cancel)(?:/|$).*)
             pathType: ImplementationSpecific
             backend:
               service:

@@ -44,7 +44,7 @@ spec:
             - name: AUTO_MIGRATE
               value: "false"
             - name: CHECKOUT_ALLOWED_ORIGINS
-              value: http://localhost:3000
+              value: "http://localhost:3000,http://localhost:8082"
           volumeMounts:
             - name: storage
               mountPath: /app/storage

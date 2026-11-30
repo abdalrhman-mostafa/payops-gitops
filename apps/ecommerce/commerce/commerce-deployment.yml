@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: commerce
-          image: abdalrhman1/ecommerce-commerce:13
+          image: abdalrhman1/ecommerce-commerce:14
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3000
@@ -40,6 +40,12 @@ spec:
               value: whsec_REPLACE_ME
             - name: OTEL_SERVICE_NAME
               value: payops-commerce
+            - name: APP_URL
+              value: "http://localhost:8082"
+            - name: NEXT_PUBLIC_APP_URL
+              value: "http://localhost:8082"
+            - name: GATEWAY_URL
+              value: "http://backend.payops-control.svc.cluster.local:3000"
           readinessProbe:
             httpGet:
               path: /health

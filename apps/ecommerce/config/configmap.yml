@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: payops-config
+  namespace: ecommerce
+data:
+  AUTO_MIGRATE: "false"
+  CHECKOUT_ALLOWED_ORIGINS: "http://localhost:3000"
+  DB_HOST: "postgres"
+  DB_NAME: "payops"
+  DB_PORT: "5432"
+  DB_USER: "payops_admin"
+  GATEWAY_PUBLIC_URL: "http://localhost:8082"
+  GATEWAY_URL: "http://backend.payops-control.svc.cluster.local:3000"
+  LOCAL_STORAGE_PATH: "/app/storage/invoices"
+  MOCK_PAYMO_URL: "http://mock-psp:4002"
+  MOCK_STRIPE_URL: "http://mock-psp:4001"
+  PAYOPS_URL: "http://backend.payops-control.svc.cluster.local:3000"
+  REDIS_URL: "redis://redis:6379"

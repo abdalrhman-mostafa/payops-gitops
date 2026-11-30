@@ -6,6 +6,9 @@ metadata:
 spec:
   serviceName: commerce-db
   replicas: 1
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
   selector:
     matchLabels:
       app: commerce-db

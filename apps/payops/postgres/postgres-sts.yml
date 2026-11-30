@@ -4,6 +4,9 @@ metadata:
   name: postgres
   namespace: payops-control
 spec:
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
   serviceName: postgres
   replicas: 1
   selector:

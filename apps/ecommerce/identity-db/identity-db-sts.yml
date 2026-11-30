@@ -6,6 +6,9 @@ metadata:
 spec:
   serviceName: identity-db
   replicas: 1
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
   selector:
     matchLabels:
       app: identity-db
