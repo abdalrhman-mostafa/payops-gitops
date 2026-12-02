@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - config/configmap.yml
+  - ingress/ingress.yml
+  - commerce/commerce-deployment.yml
+  - commerce/commerce-service.yml
+  - commerce-db/commerce-db-sts.yml
+  - commerce-db/commerce-db-svc.yml
+  - identity/identity-deployment.yml
+  - identity/identity-service.yml
+  - identity-db/identity-db-sts.yml
+  - identity-db/identity-db-svc.yml
+  - web/web-deployment.yml
+  - web/web-service.yml
+  - worker/worker-deployment.yml

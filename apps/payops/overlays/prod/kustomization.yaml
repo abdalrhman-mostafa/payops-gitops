@@ -1,0 +1,22 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: payops-control
+
+resources:
+  - ../../base
+  - external-secrets.yaml
+
+images:
+  - name: abdalrhman1/payops-backend
+    newName: 341147942717.dkr.ecr.eu-north-1.amazonaws.com/payops-backend
+    newTag: "1.0.0"
+  - name: abdalrhman1/payops-worker
+    newName: 341147942717.dkr.ecr.eu-north-1.amazonaws.com/payops-worker
+    newTag: "1.0.0"
+  - name: abdalrhman1/payops-frontend
+    newName: 341147942717.dkr.ecr.eu-north-1.amazonaws.com/payops-frontend
+    newTag: "1.0.0"
+  - name: abdalrhman1/payops-mock-psp
+    newName: 341147942717.dkr.ecr.eu-north-1.amazonaws.com/payops-mock-psp
+    newTag: "1.0.0"

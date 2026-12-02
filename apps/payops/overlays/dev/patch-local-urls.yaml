@@ -1,0 +1,13 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: payops-control
+spec:
+  template:
+    spec:
+      containers:
+        - name: backend
+          env:
+            - name: CHECKOUT_ALLOWED_ORIGINS
+              value: http://localhost:3000,http://localhost:8080
