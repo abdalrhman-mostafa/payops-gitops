@@ -1,0 +1,520 @@
+---
+- name: Prepare a local Kind cluster for Ecommerce and PayOps dev
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    kind_cluster_name: payops-dev
+    expected_context: "kind-{{ kind_cluster_name }}"
+    ecommerce_source_path: "{{ playbook_dir }}/../../../ecom-kube/Payops-ecommerce"
+    payops_source_path: "{{ playbook_dir }}/../../../payops-kube/PayOps"
+    local_dev_secrets_file: "{{ playbook_dir }}/vars/local-dev-secrets.yml"
+    kind_root_app: "{{ playbook_dir }}/../../apps/bootstrap/root-app-kind.yaml"
+    required_ecommerce_secret_keys:
+      - COMMERCE_DB_PASSWORD
+      - IDENTITY_DB_PASSWORD
+      - IDENTITY_SERVICE_TOKEN
+      - COMMERCE_SERVICE_TOKEN
+      - SESSION_SECRET
+      - MAINTENANCE_TOKEN
+      - GATEWAY_API_KEY
+      - GATEWAY_WEBHOOK_SECRET
+      - PAYOPS_API_KEY
+      - STRIPE_SECRET_KEY
+      - STRIPE_WEBHOOK_SECRET
+    required_ecommerce_input_keys:
+      - COMMERCE_DB_PASSWORD
+      - IDENTITY_DB_PASSWORD
+      - IDENTITY_SERVICE_TOKEN
+      - COMMERCE_SERVICE_TOKEN
+      - SESSION_SECRET
+      - MAINTENANCE_TOKEN
+      - GATEWAY_API_KEY
+      - PAYOPS_API_KEY
+      - STRIPE_SECRET_KEY
+      - STRIPE_WEBHOOK_SECRET
+    dev_secret_resources:
+      - name: control-secrets
+        namespace: payops-control
+        data: "{{ local_dev_secrets.payops }}"
+      - name: payops-secrets
+        namespace: ecommerce
+        data: "{{ local_dev_secrets.ecommerce | dict2items | rejectattr('key', 'equalto', 'GATEWAY_WEBHOOK_SECRET') | items2dict }}"
+    local_images:
+      - name: ecommerce-commerce:dev
+        context: "{{ ecommerce_source_path }}"
+        dockerfile: services/commerce/Dockerfile
+        build_args:
+          - --build-arg
+          - NEXT_PUBLIC_APP_URL=http://shop.localhost:8080
+      - name: ecommerce-identity:dev
+        context: "{{ ecommerce_source_path }}/services/identity"
+        dockerfile: Dockerfile
+      - name: ecommerce-web:dev
+        context: "{{ ecommerce_source_path }}"
+        dockerfile: services/web/Dockerfile
+        build_args:
+          - --build-arg
+          - NEXT_PUBLIC_APP_URL=http://shop.localhost:8080
+      - name: ecommerce-worker:dev
+        context: "{{ ecommerce_source_path }}"
+        dockerfile: services/commerce/Dockerfile
+      - name: payops-backend:dev
+        context: "{{ payops_source_path }}"
+        dockerfile: backend/Dockerfile
+      - name: payops-worker:dev
+        context: "{{ payops_source_path }}"
+        dockerfile: worker/Dockerfile
+      - name: payops-frontend:dev
+        context: "{{ payops_source_path }}"
+        dockerfile: frontend/Dockerfile
+      - name: payops-mock-psp:dev
+        context: "{{ payops_source_path }}"
+        dockerfile: mock-psp/Dockerfile
+    expected_applications:
+      - ingress-nginx
+      - ecommerce-dev
+      - payops-dev
+    ecommerce_deployments:
+      - commerce
+      - identity
+      - web
+      - worker
+    payops_deployments:
+      - backend
+      - worker
+      - frontend
+      - redis
+      - mock-psp
+
+  tasks:
+    - name: Require an explicit Argo CD chart version
+      ansible.builtin.assert:
+        that:
+          - argocd_chart_version is defined and argocd_chart_version | length > 0
+        fail_msg: Provide argocd_chart_version as an extra var.
+
+    - name: Require a Kind-only Kubernetes context
+      ansible.builtin.assert:
+        that:
+          - expected_context is match("^kind-")
+        fail_msg: Local bootstrap only accepts a Kind context beginning with kind-.
+
+    - name: Require the encrypted local dev secrets file
+      ansible.builtin.stat:
+        path: "{{ local_dev_secrets_file }}"
+      register: local_secrets_file
+
+    - name: Refuse to continue without imported local dev secrets
+      ansible.builtin.assert:
+        that:
+          - local_secrets_file.stat.exists
+        fail_msg: >-
+          Run node import-local-env.mjs to import local-only credentials from
+          the Ecommerce .env, then encrypt vars/local-dev-secrets.yml with
+          ansible-vault.
+
+    - name: Read the encrypted local secrets file
+      ansible.builtin.slurp:
+        src: "{{ local_dev_secrets_file }}"
+      register: local_secrets_contents
+      no_log: true
+
+    - name: Require Ansible Vault encryption for local secrets
+      ansible.builtin.assert:
+        that:
+          - local_secrets_contents.content | b64decode is match("^\\$ANSIBLE_VAULT;")
+        fail_msg: Encrypt vars/local-dev-secrets.yml with ansible-vault before running.
+      no_log: true
+
+    - name: Load local-only dev secrets
+      ansible.builtin.include_vars:
+        file: "{{ local_dev_secrets_file }}"
+      no_log: true
+
+    - name: Validate the dev secret structure
+      ansible.builtin.assert:
+        that:
+          - local_dev_secrets is defined
+          - local_dev_secrets.payops is defined
+          - local_dev_secrets.payops.DB_PASSWORD | length >= 16
+          - local_dev_secrets.ecommerce.keys() | list | difference(['GATEWAY_WEBHOOK_SECRET']) | sort == required_ecommerce_input_keys | sort
+          - local_dev_secrets.ecommerce.GATEWAY_API_KEY == local_dev_secrets.ecommerce.PAYOPS_API_KEY
+          - local_dev_secrets.ecommerce.GATEWAY_API_KEY is match("^sk_test_")
+          - local_dev_secrets.ecommerce.SESSION_SECRET | length >= 32
+        fail_msg: >-
+          Local dev secrets must contain the documented keys, use a test-mode
+          gateway key consistently, and have a SESSION_SECRET of at least 32
+          characters.
+      no_log: true
+
+    - name: Check that kubectl, Helm, Kind, and Docker are installed
+      ansible.builtin.command:
+        argv:
+          - "{{ item }}"
+          - --version
+      loop:
+        - kubectl
+        - helm
+        - kind
+        - docker
+        - node
+      changed_when: false
+
+    - name: Check the active kubectl context
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - config
+          - current-context
+      register: current_context
+      changed_when: false
+
+    - name: Refuse to modify any cluster other than the expected Kind cluster
+      ansible.builtin.assert:
+        that:
+          - current_context.stdout == expected_context
+        fail_msg: >-
+          Active context is {{ current_context.stdout }}; expected Kind context
+          {{ expected_context }}.
+
+    - name: Confirm the expected Kind cluster exists
+      ansible.builtin.command:
+        argv:
+          - kind
+          - get
+          - clusters
+      register: kind_clusters
+      changed_when: false
+
+    - name: Require the named Kind cluster
+      ansible.builtin.assert:
+        that:
+          - kind_cluster_name in kind_clusters.stdout_lines
+        fail_msg: >-
+          Kind cluster {{ kind_cluster_name }} does not exist. Create it first
+          with kind create cluster --name {{ kind_cluster_name }}.
+
+    - name: Wait for Kind worker nodes to become Ready
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - wait
+          - --for=condition=Ready
+          - nodes
+          - --all
+          - --timeout=10m
+      changed_when: false
+
+    - name: Build local dev workload images
+      ansible.builtin.command:
+        argv: >-
+          {{
+            ['docker', 'build', '--tag', item.name]
+            + (item.build_args | default([]))
+            + ['--file', item.dockerfile, '.']
+          }}
+        chdir: "{{ item.context }}"
+      loop: "{{ local_images }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Load local dev images into Kind
+      ansible.builtin.command:
+        argv:
+          - kind
+          - load
+          - docker-image
+          - "{{ item.name }}"
+          - --name
+          - "{{ kind_cluster_name }}"
+      loop: "{{ local_images }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Create the Ecommerce namespace if absent
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - create
+          - namespace
+          - ecommerce
+          - --dry-run=client
+          - -o
+          - yaml
+      register: ecommerce_namespace_manifest
+      changed_when: false
+
+    - name: Apply the Ecommerce namespace
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - apply
+          - -f
+          - -
+        stdin: "{{ ecommerce_namespace_manifest.stdout }}"
+      register: ecommerce_namespace_apply
+      changed_when: "'created' in ecommerce_namespace_apply.stdout or 'configured' in ecommerce_namespace_apply.stdout"
+
+    - name: Create the PayOps namespace if absent
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - create
+          - namespace
+          - payops-control
+          - --dry-run=client
+          - -o
+          - yaml
+      register: payops_namespace_manifest
+      changed_when: false
+
+    - name: Apply the PayOps namespace
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - apply
+          - -f
+          - -
+        stdin: "{{ payops_namespace_manifest.stdout }}"
+      register: payops_namespace_apply
+      changed_when: "'created' in payops_namespace_apply.stdout or 'configured' in payops_namespace_apply.stdout"
+
+    - name: Read the current Ecommerce Secret without displaying its values
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - get
+          - secret
+          - payops-secrets
+          - --namespace
+          - ecommerce
+          - --output
+          - json
+      register: existing_ecommerce_secret
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    - name: Preserve an already registered local webhook signing secret
+      ansible.builtin.set_fact:
+        existing_ecommerce_webhook_secret: >-
+          {{
+            (
+              (existing_ecommerce_secret.stdout | from_json).data
+              | default({})
+            ).GATEWAY_WEBHOOK_SECRET
+            | default('')
+            | b64decode
+          }}
+      when: existing_ecommerce_secret.rc == 0
+      no_log: true
+
+    - name: Create or update local-only Kubernetes Secrets
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - apply
+          - -f
+          - -
+        stdin: >-
+          {{
+            {
+              'apiVersion': 'v1',
+              'kind': 'Secret',
+              'metadata': {
+                'name': item.name,
+                'namespace': item.namespace
+              },
+              'type': 'Opaque',
+              'stringData': item.data | combine(
+                {'GATEWAY_WEBHOOK_SECRET': existing_ecommerce_webhook_secret}
+                if item.name == 'payops-secrets' and existing_ecommerce_webhook_secret | length > 0
+                else {}
+              )
+            } | to_nice_yaml
+          }}
+      loop: "{{ dev_secret_resources }}"
+      register: local_secret_apply
+      changed_when: "'created' in local_secret_apply.stdout or 'configured' in local_secret_apply.stdout"
+      no_log: true
+
+    - name: Add the Argo CD Helm repository
+      ansible.builtin.command:
+        argv:
+          - helm
+          - repo
+          - add
+          - argo
+          - https://argoproj.github.io/argo-helm
+          - --force-update
+      changed_when: false
+
+    - name: Update Helm repositories
+      ansible.builtin.command:
+        argv:
+          - helm
+          - repo
+          - update
+      changed_when: false
+
+    - name: Install or upgrade Argo CD on Kind
+      ansible.builtin.command:
+        argv:
+          - helm
+          - upgrade
+          - --install
+          - argocd
+          - argo/argo-cd
+          - --namespace
+          - argocd
+          - --create-namespace
+          - --version
+          - "{{ argocd_chart_version }}"
+          - --wait
+          - --timeout
+          - 10m
+
+    - name: Apply the Kind dev root Application
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - apply
+          - -f
+          - "{{ kind_root_app }}"
+
+    - name: Wait for the Kind dev root Application to sync
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - wait
+          - --for=jsonpath={.status.sync.status}=Synced
+          - applications.argoproj.io/kind-dev-root
+          - --namespace
+          - argocd
+          - --timeout=15m
+      changed_when: false
+
+    - name: Wait for dev workload Applications to be created
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - wait
+          - --for=create
+          - "applications.argoproj.io/{{ item }}"
+          - --namespace
+          - argocd
+          - --timeout=10m
+      loop: "{{ expected_applications }}"
+      changed_when: false
+
+    - name: Wait for dev workload Applications to sync
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - wait
+          - --for=jsonpath={.status.sync.status}=Synced
+          - "applications.argoproj.io/{{ item }}"
+          - --namespace
+          - argocd
+          - --timeout=15m
+      loop: "{{ expected_applications }}"
+      changed_when: false
+
+    - name: Wait for local database StatefulSets
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - rollout
+          - status
+          - "statefulset/{{ item.name }}"
+          - --namespace
+          - "{{ item.namespace }}"
+          - --timeout=10m
+      loop:
+        - name: commerce-db
+          namespace: ecommerce
+        - name: identity-db
+          namespace: ecommerce
+        - name: postgres
+          namespace: payops-control
+      changed_when: false
+
+    - name: Wait for PayOps schema Jobs
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - wait
+          - --for=condition=Complete
+          - "job/{{ item }}"
+          - --namespace
+          - payops-control
+          - --timeout=10m
+      loop:
+        - migrate
+        - seed
+      changed_when: false
+
+    - name: Wait for Ecommerce dev Deployments
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - rollout
+          - status
+          - "deployment/{{ item }}"
+          - --namespace
+          - ecommerce
+          - --timeout=10m
+      loop: "{{ ecommerce_deployments }}"
+      changed_when: false
+
+    - name: Wait for PayOps dev Deployments
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - rollout
+          - status
+          - "deployment/{{ item }}"
+          - --namespace
+          - payops-control
+          - --timeout=10m
+      loop: "{{ payops_deployments }}"
+      changed_when: false
+
+    - name: Register or reuse the local PayOps webhook and verify its signing secret
+      ansible.builtin.command:
+        argv:
+          - node
+          - "{{ playbook_dir }}/scripts/register-kind-payops-webhook.mjs"
+          - "{{ expected_context }}"
+          - "18080"
+
+    - name: Read Ecommerce Secret key names after webhook bootstrap
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - get
+          - secret
+          - payops-secrets
+          - --namespace
+          - ecommerce
+          - -o
+          - 'go-template={{range $key, $value := .data}}{{$key}}{{"\n"}}{{end}}'
+      register: final_ecommerce_secret_keys
+      changed_when: false
+
+    - name: Confirm the Ecommerce Secret has the complete local key set
+      ansible.builtin.assert:
+        that:
+          - required_ecommerce_secret_keys | difference(final_ecommerce_secret_keys.stdout_lines) | length == 0
+        fail_msg: Local Ecommerce Secret is missing one or more required credential keys.
+
+    - name: Register and verify the Ecommerce webhook with PayOps
+      ansible.builtin.command:
+        argv:
+          - node
+          - "{{ playbook_dir }}/bootstrap-kind-payops-webhook.mjs"
+      environment:
+        EXPECTED_KUBE_CONTEXT: "{{ expected_context }}"
+      changed_when: false

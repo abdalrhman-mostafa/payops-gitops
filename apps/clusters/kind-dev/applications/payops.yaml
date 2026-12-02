@@ -3,6 +3,8 @@ kind: Application
 metadata:
   name: payops-dev
   namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
 spec:
   project: default
   source:
@@ -13,5 +15,8 @@ spec:
     server: https://kubernetes.default.svc
     namespace: payops-control
   syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
     syncOptions:
       - CreateNamespace=true

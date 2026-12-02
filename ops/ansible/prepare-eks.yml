@@ -1,0 +1,339 @@
+---
+- name: Prepare an EKS cluster for the PayOps GitOps workloads
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    gitops_root_app: "{{ playbook_dir }}/../../apps/bootstrap/root-app.yaml"
+    expected_external_secrets:
+      - name: ecommerce-secrets
+        namespace: ecommerce
+      - name: control-secrets
+        namespace: payops-control
+    expected_secret_keys:
+      - name: payops-secrets
+        namespace: ecommerce
+        keys:
+          - COMMERCE_DB_PASSWORD
+          - IDENTITY_DB_PASSWORD
+          - IDENTITY_SERVICE_TOKEN
+          - COMMERCE_SERVICE_TOKEN
+          - SESSION_SECRET
+          - MAINTENANCE_TOKEN
+          - GATEWAY_API_KEY
+          - GATEWAY_WEBHOOK_SECRET
+          - PAYOPS_API_KEY
+          - STRIPE_SECRET_KEY
+          - STRIPE_WEBHOOK_SECRET
+      - name: control-secrets
+        namespace: payops-control
+        keys:
+          - DB_PASSWORD
+    expected_applications:
+      - ingress-nginx
+      - payops
+      - ecommerce
+
+  tasks:
+    - name: Require explicit cluster and chart settings
+      ansible.builtin.assert:
+        that:
+          - eks_context is defined and eks_context | length > 0
+          - aws_region is defined and aws_region | length > 0
+          - eso_irsa_role_arn is defined and eso_irsa_role_arn | length > 0
+          - argocd_chart_version is defined and argocd_chart_version | length > 0
+          - external_secrets_chart_version is defined and external_secrets_chart_version | length > 0
+        fail_msg: >-
+          Provide eks_context, aws_region, eso_irsa_role_arn,
+          argocd_chart_version, and external_secrets_chart_version as extra vars.
+
+    - name: Require the region used by the current ExternalSecret manifests
+      ansible.builtin.assert:
+        that:
+          - aws_region == "eu-north-1"
+        fail_msg: >-
+          Current SecretStore manifests target eu-north-1. Update those manifests
+          before bootstrapping in a different AWS region.
+
+    - name: Check that kubectl, Helm, and AWS CLI are installed
+      ansible.builtin.command:
+        argv:
+          - "{{ item }}"
+          - --version
+      loop:
+        - kubectl
+        - helm
+        - aws
+      changed_when: false
+
+    - name: Check the active kubectl context
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - config
+          - current-context
+      register: current_context
+      changed_when: false
+
+    - name: Refuse to bootstrap an unexpected cluster context
+      ansible.builtin.assert:
+        that:
+          - current_context.stdout == eks_context
+        fail_msg: >-
+          Active context is {{ current_context.stdout }}; expected {{ eks_context }}.
+
+    - name: Confirm the cluster has ready worker nodes
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - wait
+          - --for=condition=Ready
+          - nodes
+          - --all
+          - --timeout=10m
+      changed_when: false
+
+    - name: Confirm kubeconfig can list cluster nodes
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - get
+          - nodes
+          - --no-headers
+      register: cluster_nodes
+      changed_when: false
+
+    - name: Require at least one worker node
+      ansible.builtin.assert:
+        that:
+          - cluster_nodes.stdout_lines | length > 0
+        fail_msg: No Kubernetes nodes were returned for the selected EKS context.
+
+    - name: Add the Argo CD Helm repository
+      ansible.builtin.command:
+        argv:
+          - helm
+          - repo
+          - add
+          - argo
+          - https://argoproj.github.io/argo-helm
+          - --force-update
+      changed_when: false
+
+    - name: Add the External Secrets Helm repository
+      ansible.builtin.command:
+        argv:
+          - helm
+          - repo
+          - add
+          - external-secrets
+          - https://charts.external-secrets.io
+          - --force-update
+      changed_when: false
+
+    - name: Update Helm repositories
+      ansible.builtin.command:
+        argv:
+          - helm
+          - repo
+          - update
+      changed_when: false
+
+    - name: Install or upgrade External Secrets Operator with IRSA
+      ansible.builtin.command:
+        argv:
+          - helm
+          - upgrade
+          - --install
+          - external-secrets
+          - external-secrets/external-secrets
+          - --namespace
+          - external-secrets
+          - --create-namespace
+          - --version
+          - "{{ external_secrets_chart_version }}"
+          - --set
+          - installCRDs=true
+          - --set
+          - serviceAccount.create=true
+          - --set
+          - serviceAccount.name=external-secrets
+          - --set-string
+          - 'serviceAccount.annotations.eks\.amazonaws\.com/role-arn={{ eso_irsa_role_arn }}'
+          - --wait
+          - --timeout
+          - 10m
+
+    - name: Install or upgrade Argo CD
+      ansible.builtin.command:
+        argv:
+          - helm
+          - upgrade
+          - --install
+          - argocd
+          - argo/argo-cd
+          - --namespace
+          - argocd
+          - --create-namespace
+          - --version
+          - "{{ argocd_chart_version }}"
+          - --wait
+          - --timeout
+          - 10m
+
+    - name: Apply the GitOps root Application
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - apply
+          - -f
+          - "{{ gitops_root_app }}"
+
+    - name: Wait for the workload Argo CD Applications to be created
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - wait
+          - --for=create
+          - "applications.argoproj.io/{{ item }}"
+          - --namespace
+          - argocd
+          - --timeout=10m
+      loop: "{{ expected_applications }}"
+      changed_when: false
+
+    - name: Wait for the workload Argo CD Applications to sync
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - wait
+          - --for=jsonpath={.status.sync.status}=Synced
+          - "applications.argoproj.io/{{ item }}"
+          - --namespace
+          - argocd
+          - --timeout=15m
+      loop: "{{ expected_applications }}"
+      changed_when: false
+
+    - name: Wait for ExternalSecrets to be created
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - wait
+          - --for=create
+          - "externalsecret/{{ item.name }}"
+          - --namespace
+          - "{{ item.namespace }}"
+          - --timeout=10m
+      loop: "{{ expected_external_secrets }}"
+      changed_when: false
+
+    - name: Wait for the managed ExternalSecrets
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - wait
+          - --for=condition=Ready
+          - "externalsecret/{{ item.name }}"
+          - --namespace
+          - "{{ item.namespace }}"
+          - --timeout=10m
+      loop: "{{ expected_external_secrets }}"
+      changed_when: false
+
+    - name: Read generated Kubernetes Secret key names only
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - get
+          - secret
+          - "{{ item.name }}"
+          - --namespace
+          - "{{ item.namespace }}"
+          - -o
+          - 'go-template={{range $key, $value := .data}}{{$key}}{{"\n"}}{{end}}'
+      loop: "{{ expected_secret_keys }}"
+      register: generated_secret_keys
+      changed_when: false
+
+    - name: Verify generated Secrets contain all required keys
+      ansible.builtin.assert:
+        that:
+          - item.stdout_lines | difference(item.item.keys) | length == 0
+          - item.item.keys | difference(item.stdout_lines) | length == 0
+        fail_msg: >-
+          Kubernetes Secret {{ item.item.namespace }}/{{ item.item.name }}
+          does not contain exactly the expected key names.
+      loop: "{{ generated_secret_keys.results }}"
+      loop_control:
+        label: "{{ item.item.namespace }}/{{ item.item.name }}"
+
+    - name: Wait for database StatefulSets
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - rollout
+          - status
+          - "statefulset/{{ item.name }}"
+          - --namespace
+          - "{{ item.namespace }}"
+          - --timeout=10m
+      loop:
+        - name: commerce-db
+          namespace: ecommerce
+        - name: identity-db
+          namespace: ecommerce
+        - name: postgres
+          namespace: payops-control
+      changed_when: false
+
+    - name: Wait for PayOps bootstrap Jobs
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - wait
+          - --for=condition=Complete
+          - "job/{{ item }}"
+          - --namespace
+          - payops-control
+          - --timeout=10m
+      loop:
+        - migrate
+        - seed
+      changed_when: false
+
+    - name: Wait for Ecommerce Deployments
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - rollout
+          - status
+          - "deployment/{{ item }}"
+          - --namespace
+          - ecommerce
+          - --timeout=10m
+      loop:
+        - commerce
+        - identity
+        - web
+        - worker
+      changed_when: false
+
+    - name: Wait for PayOps Deployments
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - rollout
+          - status
+          - "deployment/{{ item }}"
+          - --namespace
+          - payops-control
+          - --timeout=10m
+      loop:
+        - backend
+        - worker
+        - frontend
+        - redis
+        - mock-psp
+      changed_when: false

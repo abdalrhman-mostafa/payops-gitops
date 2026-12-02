@@ -8,6 +8,15 @@ resources:
 
 patches:
   - path: patch-local-urls.yaml
+  - target:
+      group: networking.k8s.io
+      version: v1
+      kind: Ingress
+      name: payops-ingress
+    patch: |-
+      - op: add
+        path: /spec/rules/0/host
+        value: payops.localhost
 
 images:
   - name: abdalrhman1/payops-backend

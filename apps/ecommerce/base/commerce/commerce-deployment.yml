@@ -34,10 +34,6 @@ spec:
               value: postgresql://commerce:$(COMMERCE_DB_PASSWORD)@commerce-db:5432/commerce
             - name: IDENTITY_URL
               value: http://identity:3200
-            - name: STRIPE_SECRET_KEY
-              value: sk_test_REPLACE_ME
-            - name: STRIPE_WEBHOOK_SECRET
-              value: whsec_REPLACE_ME
             - name: OTEL_SERVICE_NAME
               value: payops-commerce
             - name: APP_URL

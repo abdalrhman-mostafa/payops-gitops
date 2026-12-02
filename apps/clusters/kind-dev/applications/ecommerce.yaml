@@ -3,6 +3,8 @@ kind: Application
 metadata:
   name: ecommerce-dev
   namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
 spec:
   project: default
   source:
@@ -13,5 +15,8 @@ spec:
     server: https://kubernetes.default.svc
     namespace: ecommerce
   syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
     syncOptions:
       - CreateNamespace=true

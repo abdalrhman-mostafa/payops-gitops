@@ -1,0 +1,88 @@
+grafana:
+  ingress:
+    enabled: false
+  service:
+    type: ClusterIP
+  persistence:
+    enabled: true
+    type: pvc
+    storageClassName: gp3
+    accessModes:
+      - ReadWriteOnce
+    size: 5Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+prometheus:
+  ingress:
+    enabled: false
+  prometheusSpec:
+    retention: 7d
+    retentionSize: 8GiB
+    additionalScrapeConfigs:
+      - job_name: payops-backend
+        metrics_path: /metrics
+        static_configs:
+          - targets:
+              - backend.payops-control.svc.cluster.local:3000
+      - job_name: ecommerce-commerce
+        metrics_path: /metrics
+        static_configs:
+          - targets:
+              - commerce.ecommerce.svc.cluster.local:3000
+      - job_name: ecommerce-web
+        metrics_path: /metrics
+        static_configs:
+          - targets:
+              - web.ecommerce.svc.cluster.local:3000
+    resources:
+      requests:
+        cpu: 250m
+        memory: 1Gi
+      limits:
+        cpu: 1
+        memory: 2Gi
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: gp3
+          accessModes:
+            - ReadWriteOnce
+          resources:
+            requests:
+              storage: 20Gi
+
+alertmanager:
+  ingress:
+    enabled: false
+  alertmanagerSpec:
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: gp3
+          accessModes:
+            - ReadWriteOnce
+          resources:
+            requests:
+              storage: 2Gi
+
+prometheusOperator:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi

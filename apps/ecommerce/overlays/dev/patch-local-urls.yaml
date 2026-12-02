@@ -4,8 +4,8 @@ metadata:
   name: payops-config
   namespace: ecommerce
 data:
-  CHECKOUT_ALLOWED_ORIGINS: http://localhost:8080
-  GATEWAY_PUBLIC_URL: http://localhost:8080
+  CHECKOUT_ALLOWED_ORIGINS: http://shop.localhost:8080
+  GATEWAY_PUBLIC_URL: http://payops.localhost:8080
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -21,9 +21,9 @@ spec:
             - name: INTERNAL_APP_URL
               value: http://web:3000
             - name: APP_URL
-              value: http://localhost:8080
+              value: http://shop.localhost:8080
             - name: NEXT_PUBLIC_APP_URL
-              value: http://localhost:8080
+              value: http://shop.localhost:8080
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -37,9 +37,9 @@ spec:
         - name: commerce
           env:
             - name: APP_URL
-              value: http://localhost:8080
+              value: http://shop.localhost:8080
             - name: NEXT_PUBLIC_APP_URL
-              value: http://localhost:8080
+              value: http://shop.localhost:8080
 ---
 apiVersion: v1
 kind: Service
