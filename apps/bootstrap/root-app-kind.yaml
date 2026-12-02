@@ -1,0 +1,14 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kind-dev-root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/abdalrhman-mostafa/payops-gitops.git
+    targetRevision: main
+    path: apps/clusters/kind-dev
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
