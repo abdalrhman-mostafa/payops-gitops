@@ -2,7 +2,12 @@ grafana:
   ingress:
     enabled: false
   service:
-    type: ClusterIP
+    type: LoadBalancer
+    port: 80
+  grafana.ini:
+    auth.anonymous:
+      enabled: true
+      org_role: Viewer
   persistence:
     enabled: true
     type: pvc
@@ -10,6 +15,8 @@ grafana:
     accessModes:
       - ReadWriteOnce
     size: 5Gi
+  deploymentStrategy:
+    type: Recreate
   resources:
     requests:
       cpu: 100m
