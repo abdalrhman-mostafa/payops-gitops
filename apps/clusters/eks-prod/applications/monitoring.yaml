@@ -13,7 +13,7 @@ spec:
       targetRevision: 94.4.0
       helm:
         valueFiles:
-          - $values/platform/monitoring/values.yaml
+          - $values/apps/platform/monitoring/values.yaml
     - repoURL: https://github.com/abdalrhman-mostafa/payops-gitops.git
       targetRevision: main
       ref: values
