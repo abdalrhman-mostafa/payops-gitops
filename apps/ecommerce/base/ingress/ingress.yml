@@ -34,7 +34,7 @@ spec:
                 port:
                   number: 3000
 
-          - path: /(?!api(?:/|$)|checkout(?:/|$)|api-docs(?:/|$)|payops(?:/|$)|health(?:/|$)|status(?:/|$)|metrics(?:/|$))()(.*)
+          - path: /(?!api(?:/|$)|checkout(?:/|$)|api-docs(?:/|$)|payops(?:/|$)|grafana(?:/|$)|health(?:/|$)|status(?:/|$)|metrics(?:/|$))()(.*)
             pathType: ImplementationSpecific
             backend:
               service:
