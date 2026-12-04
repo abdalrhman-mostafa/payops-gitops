@@ -20,3 +20,6 @@ images:
   - name: abdalrhman1/payops-mock-psp
     newName: 341147942717.dkr.ecr.eu-north-1.amazonaws.com/payops-mock-psp
     newTag: "66"
+
+patches:
+  - path: patch-public-origin.yaml
