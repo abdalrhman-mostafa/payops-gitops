@@ -10,16 +10,16 @@ resources:
 images:
   - name: abdalrhman1/ecommerce-commerce
     newName: 341147942717.dkr.ecr.eu-north-1.amazonaws.com/ecommerce-commerce
-    newTag: "14"
+    newTag: "36"
   - name: abdalrhman1/ecommerce-identity
     newName: 341147942717.dkr.ecr.eu-north-1.amazonaws.com/ecommerce-identity
-    newTag: "13"
+    newTag: "36"
   - name: abdalrhman1/ecommerce-web
     newName: 341147942717.dkr.ecr.eu-north-1.amazonaws.com/ecommerce-web
-    newTag: "16"
+    newTag: "36"
   - name: abdalrhman1/ecommerce-worker
     newName: 341147942717.dkr.ecr.eu-north-1.amazonaws.com/ecommerce-worker
-    newTag: "13"
+    newTag: "36"
 
 patches:
   - path: patch-replicas.yaml
