@@ -10,7 +10,7 @@ data:
   DB_NAME: "payops"
   DB_PORT: "5432"
   DB_USER: "payops_admin"
-  GATEWAY_PUBLIC_URL: "http://localhost:8082"
+  GATEWAY_PUBLIC_URL: "http://aef60eb44243248ffaac013b96a5e2d8-1481327425.eu-north-1.elb.amazonaws.com"
   GATEWAY_URL: "http://backend.payops-control.svc.cluster.local:3000"
   LOCAL_STORAGE_PATH: "/app/storage/invoices"
   MOCK_PAYMO_URL: "http://mock-psp:4002"
