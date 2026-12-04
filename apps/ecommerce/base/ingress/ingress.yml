@@ -8,7 +8,8 @@ metadata:
 spec:
   ingressClassName: nginx
   rules:
-    - http:
+    - host: aef60eb44243248ffaac013b96a5e2d8-1481327425.eu-north-1.elb.amazonaws.com
+      http:
         paths:
           - path: /api/commerce(/|$)(.*)
             pathType: ImplementationSpecific
