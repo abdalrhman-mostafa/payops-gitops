@@ -1,13 +1,24 @@
 grafana:
   ingress:
-    enabled: false
+    enabled: true
+    ingressClassName: nginx
+    hosts:
+      - aef60eb44243248ffaac013b96a5e2d8-1481327425.eu-north-1.elb.amazonaws.com
+    path: /grafana(/|$)(.*)
+    pathType: ImplementationSpecific
+
   service:
-    type: LoadBalancer
+    type: ClusterIP
     port: 80
+
   grafana.ini:
     auth.anonymous:
       enabled: true
       org_role: Viewer
+    server:
+      domain: aef60eb44243248ffaac013b96a5e2d8-1481327425.eu-north-1.elb.amazonaws.com
+      root_url: "http://%(domain)s/grafana/"
+      serve_from_sub_path: true
   persistence:
     enabled: true
     type: pvc
