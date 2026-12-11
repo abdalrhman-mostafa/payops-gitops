@@ -17,6 +17,9 @@ spec:
     - repoURL: https://github.com/abdalrhman-mostafa/payops-gitops.git
       targetRevision: main
       ref: values
+    - repoURL: https://github.com/abdalrhman-mostafa/payops-gitops.git
+      targetRevision: main
+      path: apps/platform/monitoring/resources
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring

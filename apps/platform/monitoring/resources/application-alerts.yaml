@@ -1,0 +1,40 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: application-availability
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: application-availability
+      rules:
+        - alert: PayOpsBackendDown
+          expr: up{job="payops-backend"} == 0
+          for: 2m
+          labels:
+            severity: critical
+            service: payops-backend
+          annotations:
+            summary: PayOps backend metrics endpoint is down
+            description: Prometheus cannot scrape the PayOps backend metrics endpoint for more than 2 minutes.
+
+        - alert: EcommerceCommerceDown
+          expr: up{job="ecommerce-commerce"} == 0
+          for: 2m
+          labels:
+            severity: critical
+            service: ecommerce-commerce
+          annotations:
+            summary: Ecommerce commerce metrics endpoint is down
+            description: Prometheus cannot scrape the Ecommerce commerce metrics endpoint for more than 2 minutes.
+
+        - alert: EcommerceWebDown
+          expr: up{job="ecommerce-web"} == 0
+          for: 2m
+          labels:
+            severity: critical
+            service: ecommerce-web
+          annotations:
+            summary: Ecommerce web metrics endpoint is down
+            description: Prometheus cannot scrape the Ecommerce web metrics endpoint for more than 2 minutes.
