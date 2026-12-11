@@ -10,16 +10,16 @@ resources:
 images:
   - name: abdalrhman1/payops-backend
     newName: 341147942717.dkr.ecr.eu-north-1.amazonaws.com/payops-backend
-    newTag: "72"
+    newTag: "73"
   - name: abdalrhman1/payops-worker
     newName: 341147942717.dkr.ecr.eu-north-1.amazonaws.com/payops-worker
-    newTag: "72"
+    newTag: "73"
   - name: abdalrhman1/payops-frontend
     newName: 341147942717.dkr.ecr.eu-north-1.amazonaws.com/payops-frontend
-    newTag: "72"
+    newTag: "73"
   - name: abdalrhman1/payops-mock-psp
     newName: 341147942717.dkr.ecr.eu-north-1.amazonaws.com/payops-mock-psp
-    newTag: "72"
+    newTag: "73"
 
 patches:
   - path: patch-public-origin.yaml
