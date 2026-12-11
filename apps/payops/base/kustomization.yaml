@@ -17,4 +17,3 @@ resources:
   - mock-psp-and-migrate/migrate-job.yml
   - postgres/postgres-sts.yml
   - postgres/postgres-srv.yml
-  - seed/seed-job.yaml
